@@ -1,0 +1,19 @@
+# Python dependencies for Tencent IM SDK Python wrapper
+
+# pybind11 - C++/Python binding
+pybind11>=2.11.0
+
+# Build tools
+setuptools>=65.0.0
+wheel>=0.40.0
+cmake>=3.26.0
+
+# Optional: for UserSig generation
+pycryptodome>=3.18.0
+
+# Optional: for async support
+asyncio-compat>=0.1.0
+
+# Optional: for development
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
