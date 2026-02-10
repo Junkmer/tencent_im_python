@@ -8,7 +8,9 @@
 import sys
 import os
 import json
+import time
 import threading
+import ctypes
 from datetime import datetime
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
@@ -18,6 +20,57 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from python.im_client import TencentIMClient
 from python.user_sig import gen_user_sig
 from sdkappid_config import SDKAPPID, SECRETKEY
+
+
+# ============================================================
+# Windows 消息泵（用于接收 SDK 回调）
+# ============================================================
+
+def pump_windows_messages():
+    """处理 Windows 消息队列，使 SDK 回调能够被触发"""
+    if sys.platform != 'win32':
+        return
+    
+    try:
+        from ctypes import wintypes
+        
+        user32 = ctypes.windll.user32
+        
+        class MSG(ctypes.Structure):
+            _fields_ = [
+                ("hWnd", wintypes.HWND),
+                ("message", wintypes.UINT),
+                ("wParam", wintypes.WPARAM),
+                ("lParam", wintypes.LPARAM),
+                ("time", wintypes.DWORD),
+                ("pt", wintypes.POINT),
+            ]
+        
+        PM_REMOVE = 0x0001
+        msg = MSG()
+        
+        while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    except Exception:
+        pass
+
+
+class WindowsMessagePumpThread(threading.Thread):
+    """
+    后台线程持续处理 Windows 消息，确保 SDK 回调能够触发
+    """
+    def __init__(self):
+        super().__init__(daemon=True)
+        self._stop_event = threading.Event()
+    
+    def run(self):
+        while not self._stop_event.is_set():
+            pump_windows_messages()
+            time.sleep(0.05)  # 20 FPS
+    
+    def stop(self):
+        self._stop_event.set()
 
 # 全局状态
 class AppState:
@@ -29,6 +82,7 @@ class AppState:
     current_user = ""
     sdk_app_id = 0
     secret_key = ""
+    message_pump_thread = None  # Windows 消息泵线程
     
     @classmethod
     def add_log(cls, level, message):
@@ -595,8 +649,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             
             AppState.client = TencentIMClient(
                 sdk_app_id=sdk_app_id,
-                log_path='./web_logs',
-                data_path='./web_data'
+                log_path='./im_logs',
+                data_path='./im_data'
             )
             
             # 注册监听器
@@ -756,18 +810,25 @@ def main():
     AppState.add_log('info', f'访问地址: http://localhost:{port}')
     
     server = HTTPServer(('0.0.0.0', port), RequestHandler)
+    server.timeout = 0.1  # 100ms 超时，以便定期处理消息
     
     try:
-        server.serve_forever()
+        while True:
+            # 处理 HTTP 请求（带超时）
+            server.handle_request()
+            # 在主线程中 pump Windows 消息，使 SDK 回调能够触发
+            pump_windows_messages()
     except KeyboardInterrupt:
         print("\n正在关闭服务器...")
+        if AppState.message_pump_thread:
+            AppState.message_pump_thread.stop()
         if AppState.client:
             try:
                 AppState.client.logout()
                 AppState.client.uninit()
             except:
                 pass
-        server.shutdown()
+        server.server_close()
         print("服务器已关闭")
 
 

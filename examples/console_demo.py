@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from python.im_client import TencentIMClient
 from python.im_callbacks import ConnectStatus
 from python.user_sig import gen_user_sig, decode_user_sig
+from sdkappid_config import SDKAPPID, SECRETKEY
 
 
 # ========== 彩色日志工具 ==========
@@ -123,16 +124,14 @@ def demo_user_sig():
     """演示 UserSig 生成"""
     Logger.separator("UserSig 生成演示")
     
-    SDK_APP_ID = 1400000000
-    SECRET_KEY = "your_secret_key_12345"
     USER_ID = "demo_user"
     
-    Logger.info(f"SDKAppID: {SDK_APP_ID}")
+    Logger.info(f"SDKAppID: {SDKAPPID}")
     Logger.info(f"UserID: {USER_ID}")
     Logger.info(f"SecretKey: {'*' * 10}...")
     
     Logger.debug("正在生成 UserSig...")
-    user_sig = gen_user_sig(SDK_APP_ID, SECRET_KEY, USER_ID)
+    user_sig = gen_user_sig(SDKAPPID, SECRETKEY, USER_ID)
     Logger.success(f"UserSig 生成成功!")
     Logger.debug(f"UserSig: {user_sig[:40]}...")
     
@@ -152,8 +151,6 @@ def demo_client_operations():
     """演示客户端操作"""
     Logger.separator("客户端操作演示")
     
-    SDK_APP_ID = 1400000000
-    SECRET_KEY = "your_secret_key_12345"
     USER_ID = "console_demo_user"
     TARGET_USER = "friend_user"
     GROUP_ID = "demo_group_001"
@@ -182,9 +179,9 @@ def demo_client_operations():
     # ===== 创建客户端 =====
     Logger.info("创建 TencentIMClient 实例...")
     client = TencentIMClient(
-        sdk_app_id=SDK_APP_ID,
-        log_path="./console_logs",
-        data_path="./console_data",
+        sdk_app_id=SDKAPPID,
+        log_path="./im_logs",
+        data_path="./im_data",
         log_level=4  # Debug
     )
     
@@ -214,7 +211,7 @@ def demo_client_operations():
         # ===== 生成 UserSig =====
         Logger.separator("步骤 2: 生成 UserSig")
         Logger.debug("正在生成 UserSig...")
-        user_sig = gen_user_sig(SDK_APP_ID, SECRET_KEY, USER_ID)
+        user_sig = gen_user_sig(SDKAPPID, SECRETKEY, USER_ID)
         Logger.success("UserSig 生成成功")
         
         # ===== 登录 =====
@@ -314,11 +311,9 @@ def demo_async_operations():
     
     import threading
     
-    SDK_APP_ID = 1400000000
-    SECRET_KEY = "your_secret_key_12345"
     USER_ID = "async_demo_user"
     
-    client = TencentIMClient(sdk_app_id=SDK_APP_ID)
+    client = TencentIMClient(sdk_app_id=SDKAPPID)
     events = {"login": threading.Event(), "send": threading.Event()}
     results = {"login": False, "send_count": 0}
     
@@ -342,7 +337,7 @@ def demo_async_operations():
     
     try:
         client.init()
-        user_sig = gen_user_sig(SDK_APP_ID, SECRET_KEY, USER_ID)
+        user_sig = gen_user_sig(SDKAPPID, SECRETKEY, USER_ID)
         
         # 异步登录
         Logger.info("开始异步登录...")

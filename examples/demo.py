@@ -13,6 +13,7 @@ import os
 import sys
 import time
 import threading
+import ctypes
 
 # 添加项目根目录到 Python 路径
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,51 @@ sys.path.insert(0, PROJECT_ROOT)
 from python.im_client import TencentIMClient
 from python.im_callbacks import ConnectStatus, Message, Conversation
 from python.user_sig import gen_user_sig
+
+
+# ============================================================
+# Windows 消息泵（用于接收 SDK 回调）
+# ============================================================
+
+def pump_windows_messages():
+    """处理 Windows 消息队列，使 SDK 回调能够被触发"""
+    if sys.platform != 'win32':
+        return
+    
+    try:
+        from ctypes import wintypes
+        
+        user32 = ctypes.windll.user32
+        
+        class MSG(ctypes.Structure):
+            _fields_ = [
+                ("hWnd", wintypes.HWND),
+                ("message", wintypes.UINT),
+                ("wParam", wintypes.WPARAM),
+                ("lParam", wintypes.LPARAM),
+                ("time", wintypes.DWORD),
+                ("pt", wintypes.POINT),
+            ]
+        
+        PM_REMOVE = 0x0001
+        msg = MSG()
+        
+        while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    except Exception:
+        pass
+
+
+def wait_with_pump(event: threading.Event, timeout: float, interval: float = 0.05) -> bool:
+    """等待事件的同时处理 Windows 消息"""
+    start_time = time.time()
+    while not event.is_set():
+        if time.time() - start_time >= timeout:
+            return False
+        pump_windows_messages()
+        time.sleep(interval)
+    return True
 
 
 # ============================================================
@@ -49,8 +95,8 @@ def basic_example():
     # 创建客户端
     client = TencentIMClient(
         sdk_app_id=SDK_APP_ID,
-        log_path="./logs",
-        data_path="./data",
+        log_path="./im_logs",
+        data_path="./im_data",
         log_level=3,  # Info 级别
     )
     
@@ -228,8 +274,8 @@ def async_example():
         print("[Async] 开始异步登录...")
         client.login_async(USER_ID, user_sig, on_login_success, on_login_error)
         
-        # 等待登录完成
-        login_done.wait(timeout=10)
+        # 等待登录完成（使用消息泵以接收 Windows 回调）
+        wait_with_pump(login_done, timeout=10)
         
         if client.is_logged_in:
             # 异步发送消息
@@ -255,8 +301,8 @@ def async_example():
                     on_send_error
                 )
             
-            # 等待所有消息发送完成
-            send_done.wait(timeout=30)
+            # 等待所有消息发送完成（使用消息泵以接收 Windows 回调）
+            wait_with_pump(send_done, timeout=30)
             
             client.logout()
             

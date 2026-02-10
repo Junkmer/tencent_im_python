@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# 仅支持 Windows
+if(NOT WIN32)
+    message(FATAL_ERROR "本项目仅支持 Windows 平台")
+endif()
+
 # 查找 Python
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
 message(STATUS "Python3 found: ${Python3_EXECUTABLE}")
@@ -26,30 +31,11 @@ endif()
 set(IMSDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/ImSDK")
 set(IMSDK_INCLUDE_DIR "${IMSDK_ROOT}/cpp_include")
 
-# 检测操作系统
-if(APPLE)
-    set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Mac")
-    set(IMSDK_FRAMEWORK_PATH "/tmp/ImSDKForMac_Plus.framework")
-    
-    # 检查 Framework 是否存在
-    if(EXISTS "${IMSDK_FRAMEWORK_PATH}")
-        set(USE_FRAMEWORK TRUE)
-        message(STATUS "Using Framework: ${IMSDK_FRAMEWORK_PATH}")
-    else()
-        set(USE_FRAMEWORK FALSE)
-    endif()
-elseif(WIN32)
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-        set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Win64")
-    else()
-        set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Win32")
-    endif()
+# 检测 64 位还是 32 位
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Win64")
 else()
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-        set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Linux64")
-    else()
-        set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Linux32")
-    endif()
+    set(IMSDK_LIB_DIR "${IMSDK_ROOT}/shared_lib/Win32")
 endif()
 
 # 检查 SDK 头文件是否存在
@@ -76,47 +62,14 @@ if(HAS_SDK)
         ${IMSDK_INCLUDE_DIR}
     )
     
-    if(APPLE AND USE_FRAMEWORK)
-        # 使用 Framework
-        target_include_directories(tencent_im PRIVATE
-            "${IMSDK_FRAMEWORK_PATH}/CPPHeaders/include"
-        )
-        
-        # 链接 Framework
-        target_link_libraries(tencent_im PRIVATE
-            "-framework Foundation"
-            "-F/tmp"
-            "-framework ImSDKForMac_Plus"
-        )
-        
-        # 设置 rpath
-        set_target_properties(tencent_im PROPERTIES
-            BUILD_RPATH "/tmp"
-            INSTALL_RPATH "/tmp"
-        )
-    elseif(EXISTS "${IMSDK_LIB_DIR}")
-        # 使用动态库
+    if(EXISTS "${IMSDK_LIB_DIR}")
         target_link_directories(tencent_im PRIVATE ${IMSDK_LIB_DIR})
-        
-        if(APPLE)
-            target_link_libraries(tencent_im PRIVATE ImSDKForMac_Plus)
-        elseif(WIN32)
-            target_link_libraries(tencent_im PRIVATE ImSDK)
-        else()
-            target_link_libraries(tencent_im PRIVATE ImSDK)
-        endif()
+        target_link_libraries(tencent_im PRIVATE ImSDK)
     endif()
 endif()
 
-# 编译选项
-if(APPLE)
-    target_compile_options(tencent_im PRIVATE -std=c++14 -stdlib=libc++)
-    target_link_options(tencent_im PRIVATE -stdlib=libc++)
-elseif(MSVC)
-    target_compile_options(tencent_im PRIVATE /std:c++14 /EHsc)
-else()
-    target_compile_options(tencent_im PRIVATE -std=c++14)
-endif()
+# 编译选项 (MSVC)
+target_compile_options(tencent_im PRIVATE /std:c++14 /EHsc)
 
 # 输出目录
 set_target_properties(tencent_im PROPERTIES

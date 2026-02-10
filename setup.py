@@ -1,11 +1,16 @@
 """
-腾讯云 IM Python SDK 安装脚本
+腾讯云 IM Python SDK 安装脚本 (Windows)
 """
 
 import os
 import sys
 import platform
 from setuptools import setup, Extension, find_packages
+
+# 仅支持 Windows
+if platform.system() != "Windows":
+    print("错误: 本项目仅支持 Windows 平台")
+    sys.exit(1)
 
 try:
     import pybind11
@@ -22,10 +27,6 @@ PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 IMSDK_ROOT = os.path.join(PROJECT_ROOT, "ImSDK")
 IMSDK_CPP_INCLUDE = os.path.join(IMSDK_ROOT, "cpp_include")
 
-# 检测系统
-system = platform.system()
-machine = platform.machine()
-
 # 检查 SDK 是否存在
 SDK_EXISTS = os.path.exists(os.path.join(IMSDK_CPP_INCLUDE, "V2TIMManager.h"))
 print(f"SDK exists: {SDK_EXISTS}")
@@ -39,32 +40,25 @@ include_dirs = [
 if HAS_PYBIND11:
     include_dirs.append(pybind11.get_include())
 
-# 编译参数
-if system == "Darwin":
-    extra_compile_args = ["-std=c++14", "-stdlib=libc++", "-fvisibility=hidden"]
-    extra_link_args = ["-stdlib=libc++"]
+# 编译参数 (Windows MSVC)
+extra_compile_args = ["/std:c++14", "/EHsc", "/utf-8"]
+extra_link_args = []
+library_dirs = []
+libraries = []
+
+if SDK_EXISTS:
+    include_dirs.append(IMSDK_CPP_INCLUDE)
+    # 检测 64 位还是 32 位 Python
+    is_64bit = sys.maxsize > 2**32
+    if is_64bit:
+        lib_dir = os.path.join(IMSDK_ROOT, "shared_lib", "Win64")
+    else:
+        lib_dir = os.path.join(IMSDK_ROOT, "shared_lib", "Win32")
     
-    if SDK_EXISTS:
-        include_dirs.append(IMSDK_CPP_INCLUDE)
-        # Mac 上使用 Framework
-        FRAMEWORK_PATH = "/tmp/ImSDKForMac_Plus.framework"
-        if os.path.exists(FRAMEWORK_PATH):
-            include_dirs.append(os.path.join(FRAMEWORK_PATH, "CPPHeaders", "include"))
-            extra_link_args.extend([
-                "-F/tmp",
-                "-framework", "ImSDKForMac_Plus",
-                "-Wl,-rpath,/tmp"
-            ])
-elif system == "Windows":
-    extra_compile_args = ["/std:c++14", "/EHsc"]
-    extra_link_args = []
-    if SDK_EXISTS:
-        include_dirs.append(IMSDK_CPP_INCLUDE)
-else:
-    extra_compile_args = ["-std=c++14", "-fvisibility=hidden"]
-    extra_link_args = []
-    if SDK_EXISTS:
-        include_dirs.append(IMSDK_CPP_INCLUDE)
+    if os.path.exists(lib_dir):
+        library_dirs.append(lib_dir)
+        libraries.append("ImSDK")
+        print(f"Windows SDK library dir: {lib_dir}")
 
 # 定义宏
 define_macros = []
@@ -82,6 +76,8 @@ if HAS_PYBIND11:
             define_macros=define_macros,
             extra_compile_args=extra_compile_args,
             extra_link_args=extra_link_args,
+            library_dirs=library_dirs,
+            libraries=libraries,
             cxx_std=14,
         )
     ]
@@ -94,6 +90,8 @@ else:
             define_macros=define_macros,
             extra_compile_args=extra_compile_args,
             extra_link_args=extra_link_args,
+            library_dirs=library_dirs,
+            libraries=libraries,
         )
     ]
 
@@ -113,7 +111,7 @@ setup(
     name="tencent-im-python",
     version="1.0.0",
     author="Tencent Cloud IM",
-    description="腾讯云即时通信 IM C++ SDK 的 Python 封装",
+    description="腾讯云即时通信 IM C++ SDK 的 Python 封装 (Windows)",
     packages=find_packages(),
     ext_modules=ext_modules,
     cmdclass={"build_ext": CustomBuildExt},

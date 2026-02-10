@@ -64,6 +64,9 @@ class IMChatGUI:
         self.is_initialized = False
         self.is_logged_in = False
         
+        # Windows 消息泵定时器 ID
+        self._pump_timer_id = None
+        
         # 配置默认值（从 sdkappid_config.py 读取）
         self.default_sdk_app_id = str(SDKAPPID)
         self.default_secret_key = SECRETKEY
@@ -72,6 +75,9 @@ class IMChatGUI:
         
         self._setup_ui()
         self._setup_styles()
+        
+        # 启动 Windows 消息泵（通过 Tkinter 的 after 机制）
+        self._start_message_pump()
         
     def _setup_styles(self):
         """设置样式"""
@@ -301,8 +307,8 @@ class IMChatGUI:
             self._log("创建 IM 客户端...", "info")
             self.client = TencentIMClient(
                 sdk_app_id=sdk_app_id,
-                log_path="./gui_logs",
-                data_path="./gui_data",
+                log_path="./im_logs",
+                data_path="./im_data",
                 log_level=4  # Debug 级别
             )
             
@@ -488,6 +494,7 @@ class IMChatGUI:
         
     def cleanup(self):
         """清理资源"""
+        self._stop_message_pump()
         if self.client:
             try:
                 if self.is_logged_in:

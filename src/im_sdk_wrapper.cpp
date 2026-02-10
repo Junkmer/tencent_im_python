@@ -76,6 +76,22 @@ using ConnectCallback = std::function<void(int status)>;
 
 #if HAS_REAL_SDK
 
+// 日志监听器 - 将 SDK 日志输出到控制台
+class LogListenerImpl : public V2TIMLogListener {
+public:
+    void OnLog(V2TIMLogLevel logLevel, const V2TIMString &logContent) override {
+        const char* levelStr = "UNKNOWN";
+        switch (logLevel) {
+            case V2TIM_LOG_NONE: levelStr = "NONE"; break;
+            case V2TIM_LOG_DEBUG: levelStr = "DEBUG"; break;
+            case V2TIM_LOG_INFO: levelStr = "INFO"; break;
+            case V2TIM_LOG_WARN: levelStr = "WARN"; break;
+            case V2TIM_LOG_ERROR: levelStr = "ERROR"; break;
+        }
+        std::cout << "[IMSDK/" << levelStr << "] " << logContent.CString() << std::endl;
+    }
+};
+
 class SDKListenerImpl : public V2TIMSDKListener {
 public:
     ConnectCallback connectCallback;
@@ -259,6 +275,9 @@ public:
         sdkConfig.initPath = V2TIMString(config.dataPath.c_str());
         sdkConfig.logPath = V2TIMString(config.logPath.c_str());
         
+        // 设置日志监听器，将 SDK 日志输出到控制台
+        sdkConfig.logListener = &logListener_;
+        
         switch (config.logLevel) {
             case 0: sdkConfig.logLevel = V2TIM_LOG_NONE; break;
             case 1: case 2: sdkConfig.logLevel = V2TIM_LOG_ERROR; break;
@@ -266,8 +285,10 @@ public:
             default: sdkConfig.logLevel = V2TIM_LOG_DEBUG; break;
         }
         
-        // 禁止在主线程触发回调（解决 Python 没有 GCD/RunLoop 的问题）
-        // 这样回调会在 SDK 内部线程触发，配合 GIL 获取即可正常工作
+        std::cout << "[Wrapper] Log level set to: " << config.logLevel << std::endl;
+        
+        // 禁止在主线程触发回调（解决 Python 没有 Windows 消息循环的问题）
+        // 必须在 InitSDK 之前调用
         bool disable_callback_on_main_thread = true;
         V2TIMManager::GetInstance()->CallExperimentalAPI(
             V2TIMString("disableCallbackOnMainThread"),
@@ -312,8 +333,12 @@ public:
     void login(const std::string& userId, const std::string& userSig,
                SuccessCallback onSuccess, ErrorCallback onError) {
         std::cout << "[Wrapper] Login: " << userId << std::endl;
+        std::cout << "[Wrapper] UserSig length: " << userSig.length() << std::endl;
+        std::cout << "[Wrapper] onSuccess callback: " << (onSuccess ? "set" : "null") << std::endl;
+        std::cout << "[Wrapper] onError callback: " << (onError ? "set" : "null") << std::endl;
         
         if (!initialized_) {
+            std::cout << "[Wrapper] ERROR: SDK not initialized!" << std::endl;
             if (onError) onError(-1, "SDK not initialized");
             return;
         }
@@ -327,20 +352,36 @@ public:
             std::string userId;
             
             void OnSuccess() override {
+                std::cout << "[Wrapper] Login OnSuccess called! userId=" << userId << std::endl;
+                std::cout.flush();
                 *currentUserId = userId;
                 if (success) {
+                    std::cout << "[Wrapper] Calling Python success callback..." << std::endl;
+                    std::cout.flush();
                     // 获取 GIL 以安全调用 Python 回调
                     py::gil_scoped_acquire acquire;
                     success();
+                    std::cout << "[Wrapper] Python success callback done" << std::endl;
+                    std::cout.flush();
+                } else {
+                    std::cout << "[Wrapper] No success callback set" << std::endl;
                 }
                 delete this;
             }
             
             void OnError(int code, const V2TIMString& msg) override {
+                std::cout << "[Wrapper] Login OnError called! code=" << code << ", msg=" << msg.CString() << std::endl;
+                std::cout.flush();
                 if (error) {
+                    std::cout << "[Wrapper] Calling Python error callback..." << std::endl;
+                    std::cout.flush();
                     // 获取 GIL 以安全调用 Python 回调
                     py::gil_scoped_acquire acquire;
                     error(code, std::string(msg.CString()));
+                    std::cout << "[Wrapper] Python error callback done" << std::endl;
+                    std::cout.flush();
+                } else {
+                    std::cout << "[Wrapper] No error callback set" << std::endl;
                 }
                 delete this;
             }
@@ -352,7 +393,11 @@ public:
         cb->currentUserId = &currentUserId_;
         cb->userId = userId;
         
+        std::cout << "[Wrapper] Calling V2TIMManager::Login..." << std::endl;
+        std::cout.flush();
         V2TIMManager::GetInstance()->Login(V2TIMString(userId.c_str()), V2TIMString(userSig.c_str()), cb);
+        std::cout << "[Wrapper] V2TIMManager::Login called, waiting for callback..." << std::endl;
+        std::cout.flush();
 #else
         currentUserId_ = userId;
         if (onSuccess) onSuccess();
@@ -594,6 +639,7 @@ private:
     ConversationCallback onConversation_;
     
 #if HAS_REAL_SDK
+    LogListenerImpl logListener_;
     SDKListenerImpl sdkListener_;
     SimpleMsgListenerImpl msgListener_;
     ConversationListenerImpl convListener_;

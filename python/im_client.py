@@ -5,6 +5,7 @@
 """
 
 import os
+import sys
 import time
 import threading
 from typing import Optional, List, Callable, Any
@@ -28,6 +29,68 @@ except ImportError:
     HAS_CPP_SDK = False
     IMSDKWrapper = None
     SDKConfig = None
+
+
+# ============================================================
+# Windows 消息处理（解决 SDK 回调问题）
+# ============================================================
+
+def _pump_windows_messages():
+    """
+    处理 Windows 消息队列
+    
+    IM SDK 在 Windows 上通过消息队列分发回调，
+    Python 程序需要手动处理消息才能收到回调。
+    """
+    if sys.platform != 'win32':
+        return
+    
+    try:
+        import ctypes
+        from ctypes import wintypes
+        
+        user32 = ctypes.windll.user32
+        
+        class MSG(ctypes.Structure):
+            _fields_ = [
+                ("hWnd", wintypes.HWND),
+                ("message", wintypes.UINT),
+                ("wParam", wintypes.WPARAM),
+                ("lParam", wintypes.LPARAM),
+                ("time", wintypes.DWORD),
+                ("pt", wintypes.POINT),
+            ]
+        
+        PM_REMOVE = 0x0001
+        msg = MSG()
+        
+        # 处理所有待处理的消息
+        while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    except Exception:
+        pass  # 忽略错误，非 Windows 平台或权限问题
+
+
+def _wait_with_message_pump(event: threading.Event, timeout: float, interval: float = 0.05) -> bool:
+    """
+    等待事件，同时处理 Windows 消息
+    
+    Args:
+        event: 要等待的事件
+        timeout: 超时时间（秒）
+        interval: 消息处理间隔（秒）
+    
+    Returns:
+        事件是否被设置
+    """
+    start_time = time.time()
+    while not event.is_set():
+        if time.time() - start_time >= timeout:
+            return False
+        _pump_windows_messages()
+        time.sleep(interval)
+    return True
 
 
 @dataclass
@@ -236,8 +299,8 @@ class TencentIMClient:
             # Stub 模式
             on_success()
         
-        # 等待结果
-        if self._login_event.wait(timeout):
+        # 等待结果（使用消息 pump 以接收 Windows 回调）
+        if _wait_with_message_pump(self._login_event, timeout):
             if self._last_error:
                 raise self._last_error
             return True
@@ -312,7 +375,8 @@ class TencentIMClient:
         else:
             on_success()
         
-        if self._logout_event.wait(timeout):
+        # 等待结果（使用消息 pump 以接收 Windows 回调）
+        if _wait_with_message_pump(self._logout_event, timeout):
             if self._last_error:
                 raise self._last_error
             return True
@@ -359,7 +423,8 @@ class TencentIMClient:
             print(f"[IMClient] (stub) Send to {to_user_id}: {text}")
             on_success()
         
-        if self._send_event.wait(timeout):
+        # 等待结果（使用消息 pump 以接收 Windows 回调）
+        if _wait_with_message_pump(self._send_event, timeout):
             if self._last_error:
                 raise self._last_error
             return True
@@ -431,7 +496,8 @@ class TencentIMClient:
             print(f"[IMClient] (stub) Send to group {group_id}: {text}")
             on_success()
         
-        if self._send_event.wait(timeout):
+        # 等待结果（使用消息 pump 以接收 Windows 回调）
+        if _wait_with_message_pump(self._send_event, timeout):
             if self._last_error:
                 raise self._last_error
             return True

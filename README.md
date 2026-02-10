@@ -1,6 +1,8 @@
-# 腾讯云 IM Python SDK Demo
+# 腾讯云 IM Python SDK Demo (Windows)
 
-本项目演示如何使用 Python 调用腾讯云即时通信 IM 的 C++ SDK，包含 **Web 可视化界面** 和 **终端命令行** 两种运行方式。
+本项目演示如何在 **Windows** 平台使用 Python 调用腾讯云即时通信 IM 的 C++ SDK，包含 **Web 可视化界面** 和 **终端命令行** 两种运行方式。
+
+> ⚠️ **注意**：本分支仅支持 Windows 平台。如需 macOS/Linux 支持，请切换到对应分支。
 
 ## 📁 项目结构
 
@@ -10,18 +12,18 @@ tencent_im_python/
 ├── requirements.txt          # Python 依赖
 ├── setup.py                  # C++ 扩展编译脚本
 ├── CMakeLists.txt            # CMake 编译配置
-├── build.sh                  # Linux/macOS 编译脚本
-├── build.bat                 # Windows 编译脚本
 │
 ├── src/                      # C++ 源码
-│   └── im_sdk_wrapper.cpp    # pybind11 封装层（包含 SDK 调用）
+│   ├── im_sdk_wrapper.cpp    # pybind11 封装层
+│   └── im_sdk_wrapper.h      # 头文件
 │
 ├── python/                   # Python 封装层
 │   ├── __init__.py
 │   ├── im_client.py          # 高层客户端封装
 │   ├── im_callbacks.py       # 回调处理器
 │   ├── user_sig.py           # UserSig 生成工具
-│   └── tencent_im.*.so       # 编译后的 C++ 扩展（自动生成）
+│   ├── im_sdk_wrapper.pyd    # 编译后的 C++ 扩展（Windows，自动生成）
+│   └── ImSDK.dll             # SDK 动态库（自动复制）
 │
 ├── examples/                 # 演示程序
 │   ├── sdkappid_config.py    # ⚙️ SDK 配置文件（需要修改）
@@ -31,31 +33,41 @@ tencent_im_python/
 │   └── gui_demo.py           # 🖥️ GUI 桌面应用（需 tkinter）
 │
 ├── ImSDK/                    # 腾讯云 IM C++ SDK（需下载放置）
-│   ├── include/              # 头文件
-│   └── lib/                  # 动态库（.dylib/.so/.dll）
+│   ├── cpp_include/          # 头文件
+│   └── shared_lib/           # 动态库（Win64/Win32）
 │
 └── venv/                     # Python 虚拟环境（建议创建）
 ```
 
 ## 🛠️ 环境要求
 
+- **操作系统**: Windows 10/11（64位）
 - **Python**: 3.8+
-- **CMake**: 3.14+（用于编译 C++ 扩展）
-- **C++ 编译器**: 支持 C++14
-  - macOS: Xcode Command Line Tools (`xcode-select --install`)
-  - Linux: GCC 7+ / Clang 5+
-  - Windows: Visual Studio 2019+
+- **C++ 编译器**: Visual Studio 2019+ (需安装 "使用 C++ 的桌面开发" 工作负载)
 
 ## 🚀 快速开始
 
 ### 1. 下载腾讯云 IM C++ SDK
 
-从腾讯云官网下载对应平台的 C++ SDK：
-- **macOS**: [Mac SDK](https://github.com/TencentCloud/TIMSDK/tree/master/Mac/IMSDK)
-- **Windows**: [Windows SDK](https://github.com/TencentCloud/TIMSDK/tree/master/Windows/IMSDK)
-- **Linux**: [Linux SDK](https://github.com/TencentCloud/TIMSDK/tree/master/Linux/IMSDK)
+从腾讯云官网下载 Windows 平台的 C++ SDK：
 
-将下载的 SDK 解压到 `ImSDK/` 目录下。
+**直接下载链接**：
+- [ImSDK_Windows_8.8.7354.zip](https://im.sdk.qcloud.com/download/plus/8.8.7354/cross_platform/ImSDK_Windows_8.8.7354.zip)
+
+或从 GitHub 下载：
+- [Windows SDK](https://github.com/TencentCloud/TIMSDK/tree/master/Windows/IMSDK)
+
+将下载的 SDK 解压到 `ImSDK/` 目录下，确保目录结构如下：
+
+```
+ImSDK/
+├── cpp_include/          # 头文件
+│   ├── V2TIMManager.h
+│   └── ...
+└── shared_lib/
+    └── Win64/            # 64位动态库
+        └── ImSDK.dll
+```
 
 ### 2. 配置 SDKAppID 和 SecretKey ⚙️
 
@@ -102,11 +114,10 @@ EXPIRETIME = 604800
 cd tencent_im_python
 
 # 创建虚拟环境
-python3 -m venv venv
+python -m venv venv
 
 # 激活虚拟环境
-source venv/bin/activate  # Linux/macOS
-# 或 venv\Scripts\activate  # Windows
+venv\Scripts\activate
 
 # 安装依赖
 pip install -r requirements.txt
@@ -114,20 +125,32 @@ pip install -r requirements.txt
 
 ### 4. 编译 C++ 扩展
 
+使用 `setup.py` 编译 C++ 扩展模块：
+
 ```bash
 # 确保虚拟环境已激活
-source venv/bin/activate
+venv\Scripts\activate
 
 # 编译 C++ 扩展
 python setup.py build_ext --inplace
 ```
 
-编译成功后，`python/` 目录下会生成 `tencent_im.*.so` 文件。
+**编译脚本说明**：
+
+`setup.py` 是项目的编译入口，它会：
+1. 自动检测 SDK 路径（`ImSDK/cpp_include` 和 `ImSDK/shared_lib`）
+2. 配置 C++ 编译选项（链接 ImSDK.lib）
+3. 使用 pybind11 编译 C++ 扩展为 `.pyd` 文件
+4. 自动复制 `ImSDK.dll` 到 `python/` 目录
+
+编译成功后，`python/` 目录下会生成：
+- `im_sdk_wrapper.cp3xx-win_amd64.pyd` - C++ 扩展模块
+- `ImSDK.dll` - SDK 动态库（自动复制）
 
 ### 5. 验证安装
 
 ```bash
-python -c "from python.tencent_im import IMSDKWrapper; print('SDK loaded successfully!')"
+python -c "from python.im_sdk_wrapper import IMSDKWrapper; print('SDK loaded successfully!')"
 ```
 
 ---
@@ -144,7 +167,7 @@ Web 可视化界面提供友好的图形操作，支持：
 
 ```bash
 # 激活虚拟环境
-source venv/bin/activate
+venv\Scripts\activate
 
 # 启动 Web 演示
 python examples/web_demo.py
@@ -178,7 +201,7 @@ python examples/web_demo.py
 
 ```bash
 # 激活虚拟环境
-source venv/bin/activate
+venv\Scripts\activate
 
 # 启动终端演示
 python examples/console_demo.py
@@ -205,26 +228,15 @@ GUI 演示提供原生桌面应用界面（基于 tkinter），功能与 Web 版
 
 ### 环境要求
 
-需要安装 tkinter（Python GUI 库）：
+需要安装 tkinter（Python GUI 库）。Windows 系统通常随 Python 安装自带 tkinter。
 
-```bash
-# macOS
-brew install python-tk
-
-# Ubuntu/Debian
-sudo apt-get install python3-tk
-
-# CentOS/RHEL
-sudo yum install python3-tkinter
-
-# Windows: tkinter 通常随 Python 安装
-```
+如果提示缺少 tkinter，请重新安装 Python 并确保勾选 "tcl/tk and IDLE" 选项。
 
 ### 启动 GUI 演示
 
 ```bash
 # 激活虚拟环境
-source venv/bin/activate
+venv\Scripts\activate
 
 # 启动 GUI 演示
 python examples/gui_demo.py
@@ -288,48 +300,64 @@ user_sig = gen_user_sig(
 
 ## ⚠️ 注意事项
 
-### 1. 回调线程问题
+### 1. Windows 消息泵机制
 
-本项目已在 C++ 层添加了 `disableCallbackOnMainThread` 配置，解决了 Python 环境没有 GCD/RunLoop 导致回调无法触发的问题。无需额外配置。
+本项目在 Windows 上使用消息泵机制处理 SDK 回调。各 demo 已内置消息泵：
+- `web_demo.py`: 在 HTTP 服务器主循环中处理消息
+- `gui_demo.py`: 通过 Tkinter 的 `after()` 机制处理消息
+- `demo.py`: 在等待循环中处理消息
+
+如果自行开发，需要定期调用消息泵以接收 SDK 回调。
 
 ### 2. SDK 版本匹配
 
-确保下载的 C++ SDK 版本与您的操作系统和 CPU 架构匹配：
-- macOS: 区分 Intel (x86_64) 和 Apple Silicon (arm64)
-- Linux: 区分 x86_64 和 aarch64
+确保下载的 C++ SDK 与您的 Python 架构匹配：
+- 64位 Python → 使用 `Win64` 目录下的 DLL
+- 32位 Python → 使用 `Win32` 目录下的 DLL
+
+可通过以下命令检查 Python 位数：
+```bash
+python -c "import sys; print('64-bit' if sys.maxsize > 2**32 else '32-bit')"
+```
 
 ### 3. 动态库加载
 
-如果运行时提示找不到动态库，可尝试：
+编译时会自动将 `ImSDK.dll` 复制到 `python/` 目录。如果运行时提示找不到动态库，请手动复制：
 
 ```bash
-# macOS/Linux
-export DYLD_LIBRARY_PATH=$PWD/ImSDK/lib:$DYLD_LIBRARY_PATH  # macOS
-export LD_LIBRARY_PATH=$PWD/ImSDK/lib:$LD_LIBRARY_PATH      # Linux
+copy ImSDK\shared_lib\Win64\ImSDK.dll python\
 ```
 
 ### 4. 重新编译
 
-如果修改了 C++ 代码，需要重新编译：
+如果修改了 C++ 代码（`src/im_sdk_wrapper.cpp`），需要重新编译：
 
 ```bash
+# 关闭所有使用 SDK 的 Python 进程
+taskkill /F /IM python.exe
+
 # 清理旧的编译产物
-rm -rf build/
-rm -f python/*.so
+rmdir /s /q build
+del python\*.pyd
 
 # 重新编译
 python setup.py build_ext --inplace
 ```
+
+> **注意**：如果编译时提示文件被占用，请确保所有 Python 进程已关闭。
 
 ---
 
 ## 📋 常见问题
 
 ### Q: 编译报错找不到头文件？
-**A**: 检查 `ImSDK/include` 路径是否正确，确保 SDK 已正确放置。
+**A**: 检查 `ImSDK/cpp_include` 路径是否正确，确保 SDK 已正确放置，目录中应包含 `V2TIMManager.h` 等头文件。
 
-### Q: 运行时报错找不到动态库？
-**A**: 设置环境变量 `DYLD_LIBRARY_PATH`（macOS）或 `LD_LIBRARY_PATH`（Linux）。
+### Q: 运行时报错找不到 ImSDK.dll？
+**A**: 手动复制 DLL 到 python 目录：`copy ImSDK\shared_lib\Win64\ImSDK.dll python\`
+
+### Q: 编译时提示文件被占用？
+**A**: 关闭所有 Python 进程后重试：`taskkill /F /IM python.exe`
 
 ### Q: 登录超时？
 **A**: 
@@ -338,7 +366,7 @@ python setup.py build_ext --inplace
 3. 查看控制台日志获取详细错误信息
 
 ### Q: 收不到消息回调？
-**A**: 确保 C++ 扩展已正确编译，`disableCallbackOnMainThread` 逻辑已生效。
+**A**: 确保程序中有消息泵在运行。参考 `web_demo.py` 中的 `pump_windows_messages()` 实现。
 
 ---
 
